@@ -1,0 +1,11 @@
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+*.xlsx
+*.xls
+*.txt
+backups/
+bases/
+.venv/
+__pycache__/

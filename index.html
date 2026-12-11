@@ -1,0 +1,951 @@
+html_content = r'''<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel de Acompanhamento dos Sócios — Dia a Dia Controladoria (Prévia)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <style>
+    :root {
+      --navy: #0B1F4B;
+      --navy-light: #163370;
+      --blue: #1D4ED8;
+      --red: #991B1B;
+      --red-bright: #DC2626;
+      --green: #15803D;
+      --amber: #D97706;
+      --bg: #EEF2F7;
+      --card: #FFFFFF;
+      --border: #CBD5E1;
+      --text: #0F172A;
+      --muted: #64748B;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden; }
+
+    /* Barra de progresso do carrossel (15s) */
+    .tv-progress-wrap { position: fixed; top: 0; left: 0; right: 0; height: 4px; background: rgba(11,31,75,0.15); z-index: 1000; }
+    .tv-progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #2563EB, #DC2626); transition: width 0.25s linear; }
+
+    /* Cabeçalho principal */
+    .header {
+      background: var(--navy); color: #fff; padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      box-shadow: 0 2px 10px rgba(0,0,0,.18); position: sticky; top: 4px; z-index: 900;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo-dd {
+      background: #fff; color: var(--navy); font-weight: 900; font-size: 1.05rem;
+      padding: 4px 10px; border-radius: 6px; letter-spacing: 0.5px; border-left: 4px solid var(--red-bright);
+    }
+    .brand-title { display: flex; flex-direction: column; }
+    .brand-title strong { font-size: 1.05rem; letter-spacing: .3px; }
+    .brand-title span { font-size: .74rem; color: #CBD5E1; }
+
+    .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+      font-size: .78rem; font-weight: 700; cursor: pointer; border: none; transition: transform .12s;
+    }
+    .status-pill:hover { transform: scale(1.03); }
+    .status-pill.warn { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
+    .status-pill.ok { background: #DCFCE7; color: #166534; border: 1px solid #22C55E; }
+
+    .tv-btn {
+      background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.22);
+      padding: 6px 11px; border-radius: 7px; font-size: .8rem; font-weight: 600; cursor: pointer;
+    }
+    .tv-btn:hover { background: rgba(255,255,255,.22); }
+    .tv-btn.active { background: #DC2626; border-color: #DC2626; }
+    .page-select {
+      background: #163370; color: #fff; border: 1px solid rgba(255,255,255,.28);
+      padding: 6px 10px; border-radius: 7px; font-size: .8rem; font-weight: 600; max-width: 280px;
+    }
+    .timer-badge {
+      font-variant-numeric: tabular-nums; font-size: .78rem; font-weight: 700;
+      background: rgba(0,0,0,.3); padding: 5px 9px; border-radius: 6px; min-width: 44px; text-align: center;
+    }
+
+    /* Barra de Filtros Globais */
+    .filters-bar {
+      background: #fff; border-bottom: 2px solid var(--red); padding: 8px 18px;
+      display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+    }
+    @media (max-width: 1100px) { .filters-bar { grid-template-columns: repeat(4, 1fr); } }
+    @media (max-width: 650px) { .filters-bar { grid-template-columns: repeat(2, 1fr); } }
+    .f-box { display: flex; flex-direction: column; }
+    .f-box label {
+      background: var(--navy); color: #fff; font-size: .68rem; font-weight: 700;
+      padding: 2px 7px; border-radius: 4px 4px 0 0; text-transform: uppercase; letter-spacing: .4px;
+    }
+    .f-box select {
+      border: 1px solid var(--border); border-top: none; border-radius: 0 0 4px 4px;
+      padding: 4px 6px; font-size: .78rem; background: #fff; color: var(--text); font-weight: 600;
+    }
+
+    /* Conteúdo principal */
+    .main { max-width: 1720px; margin: 14px auto; padding: 0 16px 36px; }
+    .page-section { display: none; animation: fadeIn .28s ease; }
+    .page-section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .page-banner {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .page-banner h2 { margin: 0; font-size: 1.15rem; color: var(--navy); text-transform: uppercase; letter-spacing: .5px; }
+    .page-tag { font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #DBEAFE; color: #1E40AF; }
+
+    /* KPI Cards estilo Power BI */
+    .kpi-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px; }
+    .kpi-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .kpi-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 1200px) { .kpi-grid-5 { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      box-shadow: 0 2px 6px rgba(15,23,42,.05);
+    }
+    .kpi-head {
+      background: var(--navy); color: #fff; text-align: center; font-size: .75rem; font-weight: 700;
+      padding: 5px 8px; text-transform: uppercase; letter-spacing: .5px;
+    }
+    .kpi-body { padding: 10px 12px; text-align: center; }
+    .kpi-val { font-size: 1.48rem; font-weight: 800; color: var(--navy); line-height: 1.15; }
+    .kpi-comp {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      margin-top: 8px; padding-top: 6px; border-top: 1px solid #E2E8F0; font-size: .72rem;
+    }
+    .kpi-pill { border: 1px solid #CBD5E1; border-radius: 4px; overflow: hidden; flex: 1; }
+    .kpi-pill .kh { background: var(--red); color: #fff; font-size: .64rem; font-weight: 700; padding: 1px 4px; }
+    .kpi-pill .kv { font-weight: 700; padding: 2px 4px; color: var(--text); }
+    .delta { font-weight: 800; font-size: .76rem; white-space: nowrap; }
+    .delta.up { color: var(--green); }
+    .delta.down { color: var(--red-bright); }
+
+    /* Cards de Gráficos e Tabelas */
+    .grid-3 { display: grid; grid-template-columns: 1.15fr 0.85fr 1.15fr; gap: 12px; margin-bottom: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .grid-3-eq { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 1150px) { .grid-3, .grid-2, .grid-3-eq { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: #fff; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+      box-shadow: 0 2px 6px rgba(15,23,42,.05); margin-bottom: 14px;
+    }
+    .panel-head {
+      background: var(--navy); color: #fff; padding: 6px 12px; font-size: .78rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .5px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-head.green { background: var(--green); }
+    .panel-head.red { background: var(--red-bright); }
+    .panel-body { padding: 12px; }
+    .chart-h-240 { position: relative; height: 240px; width: 100%; }
+    .chart-h-290 { position: relative; height: 290px; width: 100%; }
+    .chart-h-340 { position: relative; height: 340px; width: 100%; }
+
+    /* Tabelas */
+    .tbl-wrap { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .77rem; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid #E2E8F0; text-align: left; white-space: nowrap; }
+    th { background: #F1F5F9; color: var(--navy); font-weight: 700; font-size: .71rem; text-transform: uppercase; position: sticky; top: 0; z-index: 2; }
+    tr:hover td { background: #F8FAFC; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tot-row td { background: #0B1F4B !important; color: #fff !important; font-weight: 700; }
+    .ok-txt { color: var(--green); font-weight: 700; }
+    .bad-txt { color: var(--red-bright); font-weight: 700; }
+    .warn-txt { color: var(--amber); font-weight: 700; }
+
+    /* Calendário de Vendas */
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+    .cal-head { text-align: center; font-size: .7rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+    .cal-cell {
+      border: 1px solid #E2E8F0; border-radius: 6px; padding: 6px 5px; text-align: center; background: #F8FAFC;
+    }
+    .cal-cell .d { font-size: .68rem; color: var(--muted); font-weight: 700; text-align: left; }
+    .cal-cell .v { font-size: .74rem; font-weight: 800; color: var(--navy); margin-top: 2px; }
+    .cal-cell.high { background: #DCFCE7; border-color: #86EFAC; }
+    .cal-cell.low { background: #FEE2E2; border-color: #FCA5A5; }
+
+    /* Badges Controle de Fontes */
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .71rem; font-weight: 700; }
+    .b-ok { background: #DCFCE7; color: #166534; }
+    .b-warn { background: #FEF3C7; color: #92400E; }
+    .b-err { background: #FEE2E2; color: #991B1B; }
+    .b-static { background: #E2E8F0; color: #334155; }
+
+    /* Rodapé fixo discreto */
+    .footer-note {
+      text-align: center; font-size: .73rem; color: var(--muted); margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="tv-progress-wrap"><div id="tvProgressBar" class="tv-progress-bar"></div></div>
+
+  <header class="header">
+    <div class="brand">
+      <div class="logo-dd">DD</div>
+      <div class="brand-title">
+        <strong>DIA A DIA — Painel de Acompanhamento dos Sócios</strong>
+        <span id="headerSubtitle">Controladoria • Modo TV (Carrossel 15s) • Prévia Navegável</span>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <button id="btnStatusFontes" class="status-pill warn" onclick="abrirControleFontes()" title="Clique para ver o status detalhado das 21 fontes">
+        ⚠ 2 bases pendentes (Controle)
+      </button>
+      <button class="tv-btn" onclick="prevPage()">◀</button>
+      <select id="pageSelect" class="page-select" onchange="goToPage(Number(this.value))"></select>
+      <button class="tv-btn" onclick="nextPage()">▶</button>
+      <button id="btnPlayPause" class="tv-btn active" onclick="toggleAutoPlay()">⏸ Pausar TV</button>
+      <span id="timerBadge" class="timer-badge">15s</span>
+    </div>
+  </header>
+
+  <section class="filters-bar" id="filtersBar">
+    <div class="f-box"><label>Ano</label><select><option selected>2026</option><option>2025</option></select></div>
+    <div class="f-box"><label>Mês (Default)</label><select id="fMes"><option>Dezembro (Atual)</option><option selected>Agosto (Fechado)</option><option>Setembro</option><option>Julho</option></select></div>
+    <div class="f-box"><label>Empresa</label><select><option selected>Todos</option><option>1001 - Ceilândia BR070 (DF)</option><option>1004 - Sobradinho (DF)</option><option>1028 - Águas Claras (DF)</option></select></div>
+    <div class="f-box"><label>Regional</label><select><option selected>Todos</option><option>Regional DF</option><option>Regional GO</option><option>Regional TO/BA</option></select></div>
+    <div class="f-box"><label>Comparável</label><select><option selected>Todos</option><option>Sim</option><option>Não</option></select></div>
+    <div class="f-box"><label>Bandeira</label><select><option selected>Todos</option><option>Atacarejo</option><option>Varejo</option></select></div>
+    <div class="f-box"><label>Estado</label><select><option selected>Todos</option><option>DF</option><option>GO</option><option>TO</option><option>BA</option></select></div>
+  </section>
+
+  <main class="main">
+    <!-- ==================== PÁGINA 1: VISÃO GERAL ==================== -->
+    <section class="page-section active" data-title="01. Sócios - Visão Geral">
+      <div class="page-banner">
+        <h2>01. Panorama Geral — Visão dos Sócios</h2>
+        <span class="page-tag">Mês Atual (Diárias) • Mês Fechado (Mensais)</span>
+      </div>
+      <div class="kpi-grid-5">
+        <div class="kpi-card">
+          <div class="kpi-head">Faturamento Bruto</div>
+          <div class="kpi-body">
+            <div class="kpi-val">485.248.604</div>
+            <div class="kpi-comp">
+              <div class="kpi-pill"><div class="kh">Julho - 2026</div><div class="kv">495,43 Mi</div></div>
+              <span class="delta down">↘ -2,1%</span>
+              <div class="kpi-pill"><div class="kh">Agosto - 2026</div><div class="kv">485 Mi</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">Despesas</div>
+          <div class="kpi-body">
+            <div class="kpi-val">55.648.988</div>
+            <div class="kpi-comp">
+              <div class="kpi-pill"><div class="kh">Julho - 2026</div><div class="kv">62,54 Mi</div></div>
+              <span class="delta up">↗ 11,0%</span>
+              <div class="kpi-pill"><div class="kh">Agosto - 2026</div><div class="kv">55,65 Mi</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">Headcount</div>
+          <div class="kpi-body">
+            <div class="kpi-val">8.796</div>
+            <div class="kpi-comp">
+              <div class="kpi-pill"><div class="kh">Julho - 2026</div><div class="kv">7.722</div></div>
+              <span class="delta down">↘ -13,9%</span>
+              <div class="kpi-pill"><div class="kh">Agosto - 2026</div><div class="kv">8.796</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">Ticket Médio</div>
+          <div class="kpi-body">
+            <div class="kpi-val">197,28</div>
+            <div class="kpi-comp">
+              <div class="kpi-pill"><div class="kh">Julho - 2026</div><div class="kv">203,15</div></div>
+              <span class="delta down">↘ -2,9%</span>
+              <div class="kpi-pill"><div class="kh">Agosto - 2026</div><div class="kv">197,28</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">Qtd. Tickets</div>
+          <div class="kpi-body">
+            <div class="kpi-val">2.459.677</div>
+            <div class="kpi-comp">
+              <div class="kpi-pill"><div class="kh">Julho - 2026</div><div class="kv">2,44 Mi</div></div>
+              <span class="delta up">↗ 0,9%</span>
+              <div class="kpi-pill"><div class="kh">Agosto - 2026</div><div class="kv">2,46 Mi</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="panel">
+          <div class="panel-head">Faturamento por Estado</div>
+          <div class="panel-body"><div class="chart-h-240"><canvas id="c1Estado"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Despesas por Grupo</div>
+          <div class="panel-body"><div class="chart-h-240"><canvas id="c1DespGrupo"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Tickets e Ticket Médio por Estado</div>
+          <div class="panel-body"><div class="chart-h-240"><canvas id="c1TicketsEstado"></canvas></div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Evolução de Faturamento (Mensal)</div>
+        <div class="panel-body"><div class="chart-h-240"><canvas id="c1Evolucao"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 2: VENDAS ==================== -->
+    <section class="page-section" data-title="02. Sócios - Vendas">
+      <div class="page-banner">
+        <h2>02. Vendas — Categorias, Calendário e Meta Diária</h2>
+        <span class="page-tag">Base Diária: fato_abc_vendas_dw</span>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Faturamento por Categoria (Top Departamentos)</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c2Categoria"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Faturamento por Dia (Calendário do Mês)</div>
+          <div class="panel-body">
+            <div class="cal-grid" id="calVendas"></div>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">Faturamento por Dia e Atingimento de Meta de Vendas</div>
+        <div class="panel-body"><div class="chart-h-240"><canvas id="c2MetaDia"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 3: DESTAQUE FILIAIS ==================== -->
+    <section class="page-section" data-title="03. Sócios - Destaque Filiais Faturamento e Margem">
+      <div class="page-banner">
+        <h2>03. Destaque Filiais — Faturamento, Margem e Ruptura</h2>
+        <span class="page-tag">Melhores vs. Piores Filiais</span>
+      </div>
+      <div class="grid-3-eq">
+        <div class="panel">
+          <div class="panel-head green">Melhores — Atingimento de Meta</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Meta</th><th class="num">Faturamento</th></tr></thead>
+              <tbody>
+                <tr><td>1º</td><td>1008 - Taguatinga (DF)</td><td class="num ok-txt">109,31%</td><td class="num">14.622.208</td></tr>
+                <tr><td>2º</td><td>1032 - Ceilândia Centro (DF)</td><td class="num ok-txt">105,59%</td><td class="num">14.606.399</td></tr>
+                <tr><td>3º</td><td>1063 - Formosa (GO)</td><td class="num ok-txt">103,86%</td><td class="num">13.285.369</td></tr>
+                <tr><td>4º</td><td>1038 - Vicente Pires Rua 4 (DF)</td><td class="num ok-txt">102,10%</td><td class="num">12.623.500</td></tr>
+                <tr><td>5º</td><td>1021 - Ceilândia Sul (DF)</td><td class="num ok-txt">101,92%</td><td class="num">9.991.982</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head green">Melhores — Margem Comercial (%)</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Margem</th><th class="num">Margem (R$)</th></tr></thead>
+              <tbody>
+                <tr><td>1º</td><td>1028 - Águas Claras (DF)</td><td class="num ok-txt">20,51%</td><td class="num">4.692.281</td></tr>
+                <tr><td>2º</td><td>1042 - Jardim Botânico (DF)</td><td class="num ok-txt">20,08%</td><td class="num">5.016.177</td></tr>
+                <tr><td>3º</td><td>1053 - Goiânia Rio Verde (GO)</td><td class="num ok-txt">20,01%</td><td class="num">2.676.952</td></tr>
+                <tr><td>4º</td><td>1038 - Vicente Pires Rua 4 (DF)</td><td class="num ok-txt">19,97%</td><td class="num">2.291.244</td></tr>
+                <tr><td>5º</td><td>1029 - Guará II (DF)</td><td class="num ok-txt">19,42%</td><td class="num">786.757</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head green">Melhores — % Ruptura (Menor)</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Ruptura</th></tr></thead>
+              <tbody>
+                <tr><td>1º</td><td>1068 - Sobradinho 2 (DF)</td><td class="num ok-txt">2,45%</td></tr>
+                <tr><td>2º</td><td>1001 - Ceilândia BR070 (DF)</td><td class="num ok-txt">8,01%</td></tr>
+                <tr><td>3º</td><td>1007 - SIA (DF)</td><td class="num ok-txt">8,02%</td></tr>
+                <tr><td>4º</td><td>1025 - Novo Gama (GO)</td><td class="num ok-txt">8,55%</td></tr>
+                <tr><td>5º</td><td>1034 - Samambaia (DF)</td><td class="num ok-txt">8,88%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3-eq">
+        <div class="panel">
+          <div class="panel-head red">Piores — Atingimento de Meta</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Meta</th><th class="num">Faturamento</th></tr></thead>
+              <tbody>
+                <tr><td>13º</td><td>1065 - Ceilândia Norte (DF)</td><td class="num bad-txt">69,76%</td><td class="num">6.507.130</td></tr>
+                <tr><td>12º</td><td>1029 - Guará II (DF)</td><td class="num bad-txt">76,72%</td><td class="num">4.445.470</td></tr>
+                <tr><td>11º</td><td>1004 - Sobradinho (DF)</td><td class="num bad-txt">83,45%</td><td class="num">23.509.723</td></tr>
+                <tr><td>10º</td><td>1034 - Samambaia (DF)</td><td class="num bad-txt">84,53%</td><td class="num">8.842.869</td></tr>
+                <tr><td>9º</td><td>1060 - Samambaia Furnas (DF)</td><td class="num bad-txt">85,84%</td><td class="num">7.202.989</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head red">Piores — Margem Comercial (%)</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Margem</th><th class="num">Margem (R$)</th></tr></thead>
+              <tbody>
+                <tr><td>13º</td><td>1004 - Sobradinho (DF)</td><td class="num bad-txt">15,77%</td><td class="num">3.343.038</td></tr>
+                <tr><td>12º</td><td>1032 - Ceilândia Centro (DF)</td><td class="num bad-txt">16,24%</td><td class="num">2.151.147</td></tr>
+                <tr><td>11º</td><td>1040 - Gurupi (TO)</td><td class="num bad-txt">16,74%</td><td class="num">2.377.279</td></tr>
+                <tr><td>10º</td><td>1008 - Taguatinga (DF)</td><td class="num bad-txt">17,14%</td><td class="num">2.291.146</td></tr>
+                <tr><td>9º</td><td>1021 - Ceilândia Sul (DF)</td><td class="num bad-txt">17,51%</td><td class="num">1.584.346</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head red">Piores — % Ruptura (Maior)</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Rank</th><th>Empresa</th><th class="num">% Ruptura</th></tr></thead>
+              <tbody>
+                <tr><td>1º</td><td>1030 - Luís Eduardo Magalhães (BA)</td><td class="num bad-txt">17,13%</td></tr>
+                <tr><td>2º</td><td>1063 - Formosa (GO)</td><td class="num bad-txt">13,03%</td></tr>
+                <tr><td>3º</td><td>1027 - Planaltina (GO)</td><td class="num bad-txt">12,82%</td></tr>
+                <tr><td>4º</td><td>1029 - Guará II (DF)</td><td class="num bad-txt">12,71%</td></tr>
+                <tr><td>5º</td><td>1028 - Águas Claras (DF)</td><td class="num bad-txt">12,64%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 4: DESPESAS OPERACIONAIS ==================== -->
+    <section class="page-section" data-title="04. Sócios - Despesas Operacionais">
+      <div class="page-banner">
+        <h2>04. Despesas Operacionais</h2>
+        <span class="page-tag">Base Diária: fato_despesas</span>
+      </div>
+      <div class="kpi-grid-2">
+        <div class="kpi-card">
+          <div class="kpi-head">% Despesa Operacional / Receita Líquida</div>
+          <div class="kpi-body"><div class="kpi-val">7,33%</div></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">Despesa Operacional Total</div>
+          <div class="kpi-body"><div class="kpi-val">31.900.440</div></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Despesas por Pacote e Representatividade</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c4Pacote"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Visão Histórica das Despesas Operacionais</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c4Hist"></canvas></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 5: DESPESA PESSOAL ==================== -->
+    <section class="page-section" data-title="05. Sócios - Despesa Pessoal">
+      <div class="page-banner">
+        <h2>05. Despesa de Pessoal</h2>
+        <span class="page-tag">fato_despesas + fato_pessoas (Mensal)</span>
+      </div>
+      <div class="kpi-grid-2">
+        <div class="kpi-card">
+          <div class="kpi-head">Despesa Pessoal</div>
+          <div class="kpi-body"><div class="kpi-val">30.639.165</div></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-head">% Despesa Pessoal / Receita Líquida</div>
+          <div class="kpi-body"><div class="kpi-val">7,04%</div></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Top 10 Contas de Pessoal e Representatividade</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c5Top10"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Visão Histórica: Despesa Pessoal vs. Headcount</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c5HistHC"></canvas></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 6: QUEBRA E PERDA ==================== -->
+    <section class="page-section" data-title="06. Sócios - Quebra e Perda">
+      <div class="page-banner">
+        <h2>06. Quebra e Perda (Contábil + Verba Indenizada)</h2>
+        <span class="page-tag">fato_quebra + fato_perda + fato_quebra_indenizada</span>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Evolução % (Perda + Quebra + Verba) / Faturamento</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c6Evol"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Quebra e Perda em Valores por Regional</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Regional</th><th class="num">Perda</th><th class="num">Quebra Contábil</th><th class="num">Verba Indeniz.</th><th class="num">Total Líq.</th><th class="num">% s/ Fat.</th></tr></thead>
+              <tbody>
+                <tr><td>Regional DF</td><td class="num">2.410.500</td><td class="num">1.890.200</td><td class="num">-620.100</td><td class="num">3.680.600</td><td class="num warn-txt">1,34%</td></tr>
+                <tr><td>Regional GO</td><td class="num">1.520.800</td><td class="num">1.140.900</td><td class="num">-410.500</td><td class="num">2.251.200</td><td class="num ok-txt">1,26%</td></tr>
+                <tr><td>Regional TO/BA</td><td class="num">390.400</td><td class="num">280.100</td><td class="num">-95.000</td><td class="num">575.500</td><td class="num bad-txt">1,80%</td></tr>
+                <tr class="tot-row"><td>Total Geral</td><td class="num">4.321.700</td><td class="num">3.311.200</td><td class="num">-1.125.600</td><td class="num">6.507.300</td><td class="num">1,34%</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINAS 7 A 12: MATRIZES BRAZ ==================== -->
+    <section class="page-section" data-title="07. Braz - Análise de Venda Mensal">
+      <div class="page-banner"><h2>07. Análise Estratégica — Venda Mensal (Faturamento e % Meta)</h2><span class="page-tag">Mês Fechado / Mensal</span></div>
+      <div class="panel"><div class="panel-head">Faturamento e Atingimento de Meta Mensal por Filial</div><div class="panel-body tbl-wrap" id="tblP7"></div></div>
+    </section>
+
+    <section class="page-section" data-title="08. Braz - Análise de Venda Anual">
+      <div class="page-banner"><h2>08. Análise Estratégica — Venda Anual (2021 a 2026)</h2><span class="page-tag">Progressão YoY</span></div>
+      <div class="panel"><div class="panel-head">Faturamento e Progressão a Nível Anual</div><div class="panel-body tbl-wrap" id="tblP8"></div></div>
+    </section>
+
+    <section class="page-section" data-title="09. Braz - Análise de Margem Mensal">
+      <div class="page-banner"><h2>09. Análise Estratégica — Margem Comercial (DRE vs. Gerencial)</h2><span class="page-tag">fato_dre (Mensal) + Gerencial</span></div>
+      <div class="panel"><div class="panel-head">Margem Comercial DRE x Gerencial por Filial</div><div class="panel-body tbl-wrap" id="tblP9"></div></div>
+    </section>
+
+    <section class="page-section" data-title="10. Braz - Análise de Tickets Mensal">
+      <div class="page-banner"><h2>10. Análise Estratégica — Tickets e Ticket Médio Mensal</h2><span class="page-tag">nr_ticket & ticket_medio</span></div>
+      <div class="panel"><div class="panel-head">Qtd. Tickets e Ticket Médio por Filial</div><div class="panel-body tbl-wrap" id="tblP10"></div></div>
+    </section>
+
+    <section class="page-section" data-title="11. Braz - HeadCount">
+      <div class="page-banner"><h2>11. Headcount e Preenchimento de Vagas do Quadro Travado</h2><span class="page-tag">fato_pessoas (Mensal)</span></div>
+      <div class="panel"><div class="panel-head">HC Real, HC Previsto e % Quadro por Filial</div><div class="panel-body tbl-wrap" id="tblP11"></div></div>
+    </section>
+
+    <section class="page-section" data-title="12. Braz - Análise de EBITDA">
+      <div class="page-banner"><h2>12. Análise Estratégica — EBITDA (DRE) Mensal</h2><span class="page-tag">fato_dre (Mensal)</span></div>
+      <div class="panel"><div class="panel-head">EBITDA (R$) e % Receita Líquida por Filial</div><div class="panel-body tbl-wrap" id="tblP12"></div></div>
+    </section>
+
+    <!-- ==================== PÁGINA 13: RUPTURA ==================== -->
+    <section class="page-section" data-title="13. Braz - Ruptura">
+      <div class="page-banner"><h2>13. Análise Estratégica — Ruptura Gerencial</h2><span class="page-tag">Base Diária: fato_ruptura</span></div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Ruptura por Departamento (%)</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c13Depto"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Ruptura por Curva (% e Venda Perdida R$)</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c13Curva"></canvas></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA 14: RUPTURA PROJETADA ==================== -->
+    <section class="page-section" data-title="14. Braz - Ruptura com Variação de Percentual">
+      <div class="page-banner"><h2>14. Ruptura Gerencial — Projeção por Curva ABC</h2><span class="page-tag">Real vs. Projetado</span></div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">Ruptura Real vs. Projetada por Curva (R$ e %)</div>
+          <div class="panel-body"><div class="chart-h-290"><canvas id="c14Proj"></canvas></div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">Resumo Numérico por Curva ABC</div>
+          <div class="panel-body tbl-wrap">
+            <table>
+              <thead><tr><th>Curva</th><th class="num">SKUs Ruptura</th><th class="num">SKUs Total</th><th class="num">% Ruptura</th><th class="num">R$ Ruptura</th><th class="num">% Proj.</th><th class="num">R$ Proj.</th><th class="num">Diferença</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Curva A</strong></td><td class="num">5.384</td><td class="num">76.667</td><td class="num">7,02%</td><td class="num">1.323.830</td><td class="num ok-txt">4,60%</td><td class="num">867.149</td><td class="num ok-txt">456.682</td></tr>
+                <tr><td><strong>Curva B</strong></td><td class="num">12.630</td><td class="num">106.266</td><td class="num">11,89%</td><td class="num">498.060</td><td class="num ok-txt">9,40%</td><td class="num">393.914</td><td class="num ok-txt">104.147</td></tr>
+                <tr><td><strong>Curva C</strong></td><td class="num">11.234</td><td class="num">75.699</td><td class="num">14,84%</td><td class="num">252.512</td><td class="num ok-txt">6,00%</td><td class="num">102.091</td><td class="num ok-txt">150.421</td></tr>
+                <tr><td><strong>(Em branco)</strong></td><td class="num">643</td><td class="num">12.758</td><td class="num">5,04%</td><td class="num">206.109</td><td class="num">5,04%</td><td class="num">206.109</td><td class="num">0</td></tr>
+                <tr class="tot-row"><td>Total</td><td class="num">29.891</td><td class="num">271.390</td><td class="num">11,01%</td><td class="num">2.280.512</td><td class="num">11,01%</td><td class="num">1.569.263</td><td class="num">711.249</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PÁGINA EXTRA: CONTROLE DE FONTES ==================== -->
+    <section class="page-section" data-title="⚙ Controle de Atualização das 21 Fontes">
+      <div class="page-banner">
+        <h2>⚙ Controle de Fontes de Dados & Backups SQLite</h2>
+        <span class="page-tag">Último Backup Automático: 11/12/2026 08:41 (SQLite WAL)</span>
+      </div>
+      <div class="kpi-grid-4">
+        <div class="kpi-card"><div class="kpi-head">Total de Fontes</div><div class="kpi-body"><div class="kpi-val">21</div></div></div>
+        <div class="kpi-card"><div class="kpi-head">Atualizadas / Em Dia</div><div class="kpi-body"><div class="kpi-val" style="color:var(--green);">11</div></div></div>
+        <div class="kpi-card"><div class="kpi-head">Pendentes / Atrasadas</div><div class="kpi-body"><div class="kpi-val" style="color:var(--red-bright);">2</div></div></div>
+        <div class="kpi-card"><div class="kpi-head">Estáticas (Sob Demanda)</div><div class="kpi-body"><div class="kpi-val" style="color:var(--muted);">8</div></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <span>Monitoramento das 21 Tabelas (Periodicidade, Última Carga e Status)</span>
+          <span style="font-weight:400; font-size:.72rem;">Na versão Flask local, cada linha terá botão "Atualizar CSV/Excel"</span>
+        </div>
+        <div class="panel-body tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Tabela / Fonte</th>
+                <th>Periodicidade</th>
+                <th>Última Atualização</th>
+                <th>Data Máx. dos Dados</th>
+                <th class="num">Linhas no SQLite</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbControleFontes"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      Prévia interativa gerada para validação visual — Os dados exibidos são demonstrativos baseados nos seus prints do Power BI.
+    </div>
+  </main>
+
+  <script>
+    Chart.register(ChartDataLabels);
+
+    const sections = Array.from(document.querySelectorAll(".page-section"));
+    const pageSelect = document.getElementById("pageSelect");
+    let currentIdx = 0;
+    const INTERVAL_SEC = 15;
+    let remaining = INTERVAL_SEC;
+    let autoPlay = true;
+    let tickTimer = null;
+
+    sections.forEach((sec, idx) => {
+      const opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = sec.dataset.title;
+      pageSelect.appendChild(opt);
+    });
+
+    function showPage(idx) {
+      currentIdx = (idx + sections.length) % sections.length;
+      sections.forEach((s, i) => s.classList.toggle("active", i === currentIdx));
+      pageSelect.value = currentIdx;
+      remaining = INTERVAL_SEC;
+      updateTimerUI();
+      // Forçar resize nos gráficos Chart.js ao exibir aba
+      window.dispatchEvent(new Event("resize"));
+    }
+
+    function goToPage(idx) { showPage(idx); }
+    function nextPage() {
+      // No modo carrossel automático, pula a última aba (Controle de Fontes) para ciclar apenas as 14 páginas executivas
+      const maxTvIdx = sections.length - 2;
+      if (autoPlay && currentIdx >= maxTvIdx) showPage(0);
+      else showPage(currentIdx + 1);
+    }
+    function prevPage() { showPage(currentIdx - 1); }
+
+    function abrirControleFontes() {
+      autoPlay = false;
+      updatePlayBtn();
+      showPage(sections.length - 1);
+    }
+
+    function toggleAutoPlay() {
+      autoPlay = !autoPlay;
+      updatePlayBtn();
+      if (autoPlay && currentIdx === sections.length - 1) showPage(0);
+    }
+
+    function updatePlayBtn() {
+      const btn = document.getElementById("btnPlayPause");
+      btn.textContent = autoPlay ? "⏸ Pausar TV" : "▶ Retomar TV";
+      btn.classList.toggle("active", autoPlay);
+    }
+
+    function updateTimerUI() {
+      document.getElementById("timerBadge").textContent = autoPlay ? `${remaining}s` : "PAUSA";
+      const pct = autoPlay ? ((INTERVAL_SEC - remaining) / INTERVAL_SEC) * 100 : 0;
+      document.getElementById("tvProgressBar").style.width = pct + "%";
+    }
+
+    tickTimer = setInterval(() => {
+      if (!autoPlay) return;
+      remaining--;
+      if (remaining <= 0) nextPage();
+      else updateTimerUI();
+    }, 1000);
+
+    // ==================== GRÁFICOS ====================
+    new Chart(document.getElementById("c1Estado"), {
+      type: "bar",
+      data: {
+        labels: ["DF (56,55%)", "GO (36,89%)", "TO (4,88%)", "BA (1,67%)", "Total"],
+        datasets: [{ data: [274, 179, 24, 8, 485], backgroundColor: ["#1E3A8A", "#1E3A8A", "#1E3A8A", "#1E3A8A", "#0B1F4B"] }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: { color: "#fff", backgroundColor: "#991B1B", borderRadius: 4, padding: 3, font: { weight: "bold", size: 11 }, formatter: v => v + " Mi" } },
+        scales: { y: { ticks: { callback: v => v + " Mi" } } }
+      }
+    });
+
+    new Chart(document.getElementById("c1DespGrupo"), {
+      type: "bar",
+      data: {
+        labels: ["(-) Despesa Pessoal", "(-) Despesa Operacional"],
+        datasets: [{ data: [30, 26], backgroundColor: ["#1E3A8A", "#1E3A8A"] }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: { color: "#fff", backgroundColor: "#991B1B", borderRadius: 4, padding: 4, font: { weight: "bold", size: 11 }, formatter: (v, ctx) => v + " Mi (" + (ctx.dataIndex === 0 ? "53,66%" : "46,34%") + ")" }
+        }
+      }
+    });
+
+    new Chart(document.getElementById("c1TicketsEstado"), {
+      type: "bar",
+      data: {
+        labels: ["DF", "GO", "TO", "BA"],
+        datasets: [
+          { type: "bar", label: "Qtd. Tickets (Mi)", data: [1.46, 0.88, 0.07, 0.05], backgroundColor: "#1E3A8A", yAxisID: "y" },
+          { type: "line", label: "Ticket Médio (R$)", data: [188.07, 204.49, 333.24, 150.37], borderColor: "#991B1B", backgroundColor: "#991B1B", borderDash: [4,4], yAxisID: "y1" }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { datalabels: { color: "#fff", backgroundColor: ctx => ctx.datasetIndex === 0 ? "#991B1B" : "#1E3A8A", borderRadius: 3, padding: 2, font: { size: 10, weight: "bold" } } },
+        scales: { y: { position: "left" }, y1: { position: "right", grid: { drawOnChartArea: false } } }
+      }
+    });
+
+    new Chart(document.getElementById("c1Evolucao"), {
+      type: "line",
+      data: {
+        labels: ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out"],
+        datasets: [{ label: "Faturamento (Mi)", data: [447.1, 433.5, 490.3, 503.6, 510.9, 471.8, 495.4, 485.2, 460.8, 516.0], borderColor: "#0B1F4B", borderDash: [4,4], pointBackgroundColor: "#0B1F4B", tension: 0.15 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: { align: "top", color: "#fff", backgroundColor: "#991B1B", borderRadius: 4, padding: 3, font: { size: 10, weight: "bold" }, formatter: v => v.toFixed(1) + " Mi" } }
+      }
+    });
+
+    new Chart(document.getElementById("c2Categoria"), {
+      type: "bar",
+      data: {
+        labels: ["Mercearia", "Bebidas", "Açougue", "Food Service", "Perfumaria", "Limpeza", "Commodities", "Bazar"],
+        datasets: [{ data: [88.6, 58.6, 40.7, 34.9, 29.9, 18.7, 15.4, 6.4], backgroundColor: "#1E3A8A" }]
+      },
+      options: {
+        indexAxis: "y", responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: { anchor: "end", align: "right", color: "#0B1F4B", font: { weight: "bold", size: 11 }, formatter: v => v.toFixed(1) + " Mi" } }
+      }
+    });
+
+    // Calendário de Vendas
+    const calEl = document.getElementById("calVendas");
+    ["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].forEach(d => calEl.innerHTML += `<div class="cal-head">${d}</div>`);
+    const diasVals = [19.6,19.7,18.2,20.7,27.1,17.3,18.0,15.2,16.6,15.0,14.9,18.2,13.7,12.3,12.5,13.2,12.6,14.1,16.5,12.9,11.5,11.2,12.4,11.3,13.6,16.5,12.0,11.5,12.8,19.7];
+    diasVals.forEach((v, idx) => {
+      const cls = v >= 19 ? "high" : (v <= 12 ? "low" : "");
+      calEl.innerHTML += `<div class="cal-cell ${cls}"><div class="d">${idx+1}</div><div class="v">${v.toFixed(1)} Mi</div></div>`;
+    });
+
+    new Chart(document.getElementById("c2MetaDia"), {
+      type: "bar",
+      data: {
+        labels: diasVals.map((_, i) => `Dia ${i+1}`),
+        datasets: [{ data: diasVals, backgroundColor: diasVals.map(v => v >= 19 ? "#15803D" : (v >= 16 ? "#CBD5E1" : "#991B1B")) }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: { anchor: "end", align: "top", font: { size: 9, weight: "bold" }, formatter: v => v.toFixed(1) } }
+      }
+    });
+
+    new Chart(document.getElementById("c4Pacote"), {
+      type: "bar",
+      data: {
+        labels: ["Funcionamento", "Aluguéis e Cond.", "Manut. Predial", "Tecnologia", "Máq. e Equip.", "Marketing", "Serv. Terceiros", "Embalagens"],
+        datasets: [{ data: [10.48, 6.02, 3.02, 2.40, 1.98, 1.70, 1.55, 1.48], backgroundColor: "#0B1F4B" }]
+      },
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: "#fff", backgroundColor: "#991B1B", borderRadius: 3, padding: 2, font: { size: 10, weight: "bold" }, formatter: v => v.toFixed(2) + " Mi" } } }
+    });
+
+    new Chart(document.getElementById("c4Hist"), {
+      type: "line",
+      data: {
+        labels: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out"],
+        datasets: [{ data: [34.54,25.40,31.00,30.02,27.67,26.42,31.90,25.79,26.45,23.15], borderColor: "#0B1F4B", borderDash: [4,4] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { align: "top", color: "#fff", backgroundColor: "#991B1B", borderRadius: 3, padding: 2, font: { size: 10 }, formatter: v => v.toFixed(2) + " Mi" } } }
+    });
+
+    new Chart(document.getElementById("c5Top10"), {
+      type: "bar",
+      data: {
+        labels: ["Salários", "INSS Folha", "Outras Desp.", "Prov. Férias", "Vale Transp.", "FGTS Folha", "Prov. 13º", "Prêmios"],
+        datasets: [{ data: [14.58, 4.67, 2.19, 1.61, 1.43, 1.36, 1.33, 0.57], backgroundColor: "#0B1F4B" }]
+      },
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: "#fff", backgroundColor: "#991B1B", borderRadius: 3, padding: 2, font: { size: 10 }, formatter: v => v.toFixed(2) + " Mi" } } }
+    });
+
+    new Chart(document.getElementById("c5HistHC"), {
+      type: "bar",
+      data: {
+        labels: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set"],
+        datasets: [
+          { type: "bar", label: "Despesa (Mi)", data: [29.1, 29.8, 31.2, 30.9, 28.4, 30.8, 30.6, 31.9, 29.5], backgroundColor: "#991B1B", yAxisID: "y" },
+          { type: "line", label: "Headcount", data: [7778, 7730, 7615, 7826, 6591, 7088, 7722, 8796, 7371], borderColor: "#0B1F4B", borderDash: [4,4], yAxisID: "y1" }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { position: "left" }, y1: { position: "right", grid: { drawOnChartArea: false } } }, plugins: { datalabels: { display: false } } }
+    });
+
+    new Chart(document.getElementById("c6Evol"), {
+      type: "line",
+      data: {
+        labels: ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set"],
+        datasets: [{ label: "% Quebra+Perda", data: [1.42, 1.38, 1.29, 1.35, 1.48, 1.31, 1.28, 1.34, 1.26], borderColor: "#991B1B", tension: 0.2 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { align: "top", formatter: v => v.toFixed(2) + "%" } } }
+    });
+
+    new Chart(document.getElementById("c13Depto"), {
+      type: "bar",
+      data: {
+        labels: ["Ovos","Perfumaria","Petshop","Salsicharia","Mercearia","Food Service","Bazar","FLV","Limpeza","Bebidas"],
+        datasets: [{ data: [16.12,15.47,13.75,12.58,12.12,10.72,9.73,9.72,9.61,7.96], backgroundColor: "#1E3A8A" }]
+      },
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { anchor: "end", align: "right", color: "#991B1B", font: { weight: "bold", size: 10 }, formatter: v => v.toFixed(2) + "%" } } }
+    });
+
+    new Chart(document.getElementById("c13Curva"), {
+      type: "bar",
+      data: {
+        labels: ["Curva A", "Curva B", "Curva C", "(Em branco)"],
+        datasets: [{ label: "R$ Venda Perdida (Mil)", data: [1323.8, 498.1, 252.5, 206.1], backgroundColor: ["#15803D", "#854D0E", "#991B1B", "#1E3A8A"] }]
+      },
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { color: "#fff", font: { weight: "bold" }, formatter: v => "R$ " + v.toFixed(0) + "k" } } }
+    });
+
+    new Chart(document.getElementById("c14Proj"), {
+      type: "bar",
+      data: {
+        labels: ["Curva A", "Curva B", "Curva C", "(Em branco)"],
+        datasets: [
+          { label: "R$ Projetado", data: [867.1, 393.9, 102.1, 206.1], backgroundColor: "#1E3A8A" },
+          { label: "R$ Real", data: [1323.8, 498.1, 252.5, 206.1], backgroundColor: "#991B1B" }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { datalabels: { anchor: "end", align: "top", font: { size: 10, weight: "bold" }, formatter: v => v.toFixed(0) + "k" } } }
+    });
+
+    // ==================== MATRIZES P7 a P12 ====================
+    const filiaisDemo = [
+      "1001 - Ceilândia BR070 (DF)", "1004 - Sobradinho (DF)", "1007 - SIA (DF)",
+      "1008 - Taguatinga (DF)", "1012 - Gama (DF)", "1028 - Águas Claras (DF)", "1042 - Jardim Botânico (DF)"
+    ];
+    function buildMatrix(elId, cols, rowFn, totRow) {
+      let html = `<table><thead><tr><th>Empresa</th>${cols.map(c => `<th class="num">${c}</th>`).join("")}</tr></thead><tbody>`;
+      filiaisDemo.forEach((f, i) => { html += `<tr><td><strong>${f}</strong></td>${rowFn(i).map(v => `<td class="num">${v}</td>`).join("")}</tr>`; });
+      html += `<tr class="tot-row"><td>Total Geral</td>${totRow.map(v => `<td class="num">${v}</td>`).join("")}</tr></tbody></table>`;
+      document.getElementById(elId).innerHTML = html;
+    }
+    buildMatrix("tblP7", ["Jul Fat.","Jul %","Ago Fat.","Ago %","Set Fat.","Set %"], i => [
+      (10 + i*2.4).toFixed(2)+" Mi", `<span class="ok-txt">${(96+i).toFixed(1)}%</span>`,
+      (10.5 + i*2.5).toFixed(2)+" Mi", `<span class="ok-txt">${(98+i*0.5).toFixed(1)}%</span>`,
+      (9.8 + i*2.2).toFixed(2)+" Mi", `<span class="bad-txt">${(89+i).toFixed(1)}%</span>`
+    ], ["481,2 Mi","95,3%","512,3 Mi","96,1%","467,1 Mi","86,9%"]);
+
+    buildMatrix("tblP8", ["2022","2023","2024","2025","2026","Var. YoY"], i => [
+      (85+i*25)+" Mi", (92+i*27)+" Mi", (105+i*29)+" Mi", (101+i*28)+" Mi", (112+i*30)+" Mi", `<span class="ok-txt">+${(8+i*1.2).toFixed(1)}%</span>`
+    ], ["2,61 Bi","3,12 Bi","3,65 Bi","3,72 Bi","4,30 Bi","+15,45%"]);
+
+    buildMatrix("tblP9", ["Jun DRE","Jun Ger.","Jul DRE","Jul Ger.","Ago DRE","Ago Ger."], i => [
+      (19.2+i*0.3).toFixed(2)+"%", (18.9+i*0.3).toFixed(2)+"%",
+      (18.5+i*0.3).toFixed(2)+"%", (18.4+i*0.3).toFixed(2)+"%",
+      (20.1+i*0.3).toFixed(2)+"%", (18.6+i*0.3).toFixed(2)+"%"
+    ], ["20,10%","19,73%","18,98%","18,88%","20,62%","18,60%"]);
+
+    buildMatrix("tblP10", ["Jul Tickets","Jul T.Médio","Ago Tickets","Ago T.Médio","Set Tickets","Set T.Médio"], i => [
+      (50+i*11)+".120", "R$ "+(185+i*14).toFixed(2),
+      (51+i*11)+".785", "R$ "+(192+i*14).toFixed(2),
+      (49+i*10)+".972", "R$ "+(189+i*14).toFixed(2)
+    ], ["2.438.671","R$ 203,15","2.459.677","R$ 197,28","2.344.244","R$ 196,57"]);
+
+    buildMatrix("tblP11", ["Jul HC","Jul Prev.","Ago HC","Ago Prev.","Set HC","Set % Quadro"], i => [
+      174+i*18, 196+i*18, 195+i*18, 196+i*18, 170+i*16, `<span class="warn-txt">${(86+i*1.5).toFixed(1)}%</span>`
+    ], ["7.722","8.379","8.796","8.379","7.371","87,97%"]);
+
+    buildMatrix("tblP12", ["Jul EBITDA","Jul %","Ago EBITDA","Ago %","Set EBITDA","Set %"], i => [
+      (0.8+i*0.35).toFixed(2)+" Mi", (5.5+i*0.8).toFixed(1)+"%",
+      (0.9+i*0.38).toFixed(2)+" Mi", (6.0+i*0.8).toFixed(1)+"%",
+      (1.1+i*0.42).toFixed(2)+" Mi", `<span class="ok-txt">${(8.2+i*0.7).toFixed(1)}%</span>`
+    ], ["26,32 Mi","6,06%","25,79 Mi","6,06%","38,78 Mi","9,59%"]);
+
+    // ==================== CONTROLE DAS 21 FONTES ====================
+    const fontes = [
+      ["fato_despesas", "Diária", "11/12/2026 08:35", "10/12/2026", "412.890", "ok", "Atualizado"],
+      ["fato_quebra_indenizada", "Diária", "11/12/2026 08:36", "10/12/2026", "18.420", "ok", "Atualizado"],
+      ["fato_nao_troca", "Diária", "11/12/2026 08:36", "10/12/2026", "12.105", "ok", "Atualizado"],
+      ["fato_nao_troca_ACRNTR", "Diária", "11/12/2026 08:37", "10/12/2026", "9.840", "ok", "Atualizado"],
+      ["fato_perda", "Diária", "11/12/2026 08:38", "10/12/2026", "285.110", "ok", "Atualizado"],
+      ["fato_quebra", "Diária", "11/12/2026 08:38", "10/12/2026", "264.900", "ok", "Atualizado"],
+      ["fato_meta_comercial", "Mensal", "02/12/2026 09:10", "Dezembro/2026", "480", "ok", "Atualizado"],
+      ["fato_abc_vendas_dw", "Diária", "11/12/2026 08:40", "10/12/2026", "1.842.300", "ok", "Atualizado"],
+      ["fato_faturamento_abc_vendas", "Diária", "11/12/2026 08:40", "10/12/2026", "910.450", "ok", "Atualizado"],
+      ["fato_pessoas", "Mensal", "03/12/2026 14:20", "Novembro/2026", "92.140", "ok", "Atualizado"],
+      ["fato_dre", "Mensal (quando tiver o dado)", "05/11/2026 17:05", "Outubro/2026", "64.210", "warn", "Aguardando Nov/2026"],
+      ["fato_ruptura", "Diária", "09/12/2026 08:15", "08/12/2026", "271.390", "err", "Atrasado (2 dias)"],
+      ["base_retorativa", "Nunca", "01/06/2026 10:00", "Histórico", "145.000", "static", "Estático"],
+      ["fato_contabil", "Diária", "11/12/2026 08:41", "10/12/2026", "1.120.500", "ok", "Atualizado"],
+      ["aux_organiza_sk_Data", "Nunca, apenas se tiver alteração", "01/06/2026 10:00", "—", "120", "static", "Estático"],
+      ["aux_organiza_mes", "Nunca, apenas se tiver alteração", "01/06/2026 10:00", "—", "12", "static", "Estático"],
+      ["aux_de_para_natureza", "Nunca, apenas se tiver alteração", "01/06/2026 10:00", "—", "340", "static", "Estático"],
+      ["dim_caldendario", "Nunca, apenas se tiver alteração", "01/06/2026 10:00", "2021–2026", "2.192", "static", "Estático"],
+      ["dim_filial", "Nunca, apenas se tiver alteração", "15/10/2026 11:30", "—", "42", "static", "Estático"],
+      ["dim_conta", "Nunca, apenas se tiver alteração", "15/10/2026 11:30", "—", "510", "static", "Estático"],
+      ["dim_centro_custo", "Nunca, apenas se tiver alteração", "15/10/2026 11:30", "—", "280", "static", "Estático"],
+    ];
+    document.getElementById("tbControleFontes").innerHTML = fontes.map((f, i) => `
+      <tr>
+        <td>${String(i+1).padStart(2, "0")}</td>
+        <td><strong>${f[0]}</strong></td>
+        <td>${f[1]}</td>
+        <td>${f[2]}</td>
+        <td>${f[3]}</td>
+        <td class="num">${f[4]}</td>
+        <td><span class="badge b-${f[5]}">${f[6]}</span></td>
+      </tr>
+    `).join("");
+
+    updateTimerUI();
+  </script>
+</body>
+</html>
+'''
+
+with open("previa_painel_socios.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Arquivo gerado com sucesso: previa_painel_socios.html (", len(html_content), "bytes )")
